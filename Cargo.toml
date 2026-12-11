@@ -11,6 +11,10 @@ keywords = ["autumn", "meta-pixel", "facebook-pixel", "analytics", "plugin"]
 categories = ["web-programming"]
 exclude = [".github/", ".githooks/", "docs/", "tests/js/", "tests/e2e/", "rust-toolchain.toml", "CLAUDE.md", "clippy.toml", "proptest-regressions/"]
 
+[workspace]
+# The xtask crate is the task runner. It is not published.
+members = [".", "xtask"]
+
 [dependencies]
 # `maud` gives the `PluginAssets` tag helpers. The host app picks the rest.
 autumn-web = { version = "0.11.0", default-features = false, features = ["maud"] }

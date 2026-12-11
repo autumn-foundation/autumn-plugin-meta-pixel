@@ -15,6 +15,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
+# Each step runs one `cargo xtask` task. `cargo xtask list` shows the
+# commands, and `cargo xtask ci` runs the same gates locally.
 jobs:
   fmt:
     runs-on: ubuntu-latest
@@ -24,7 +26,7 @@ jobs:
         with:
           toolchain: 1.98.1
           components: rustfmt
-      - run: cargo fmt --check
+      - run: cargo xtask fmt
 
   clippy:
     needs: fmt
@@ -36,11 +38,11 @@ jobs:
           toolchain: 1.98.1
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo xtask clippy
+      - name: The xtask crate and the CI guards
+        run: cargo xtask self-check
       - name: Rustdoc
-        run: cargo doc --no-deps
-        env:
-          RUSTDOCFLAGS: -D warnings
+        run: cargo xtask doc
 
   msrv:
     needs: fmt
@@ -52,7 +54,7 @@ jobs:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@v2
       # `+1.97.0` wins over rust-toolchain.toml.
-      - run: cargo +1.97.0 check --all-targets
+      - run: cargo xtask msrv
 
   test:
     needs: clippy
@@ -66,9 +68,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
       - name: Test with coverage (fail under 85% lines)
-        run: cargo llvm-cov --all-targets --fail-under-lines 85 --lcov --output-path lcov.info
+        run: cargo xtask coverage
       - name: Doc tests
-        run: cargo test --doc
+        run: cargo xtask doctest
       - uses: actions/upload-artifact@v4
         with:
           name: lcov
@@ -78,10 +80,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.98.1"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/js/*.test.mjs
+      - run: cargo xtask js
 
   e2e:
     needs: clippy
@@ -95,46 +100,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: cargo build --example app
       - name: Install Playwright and Chromium
-        run: |
-          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.56.1
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+        run: cargo xtask e2e-setup
       - name: Browser test
-        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node tests/e2e/browser.mjs
+        run: cargo xtask e2e
 
   verus:
     runs-on: ubuntu-latest
-    env:
-      # Same build as local: Verus from source at a pinned commit, z3 from PyPI.
-      VERUS_REV: 2c9bf54cfa6391ee3769f23d8d173b96a0b70560
     steps:
       - uses: actions/checkout@v4
-      - id: cache
-        uses: actions/cache@v4
+      - uses: dtolnay/rust-toolchain@master
         with:
-          path: |
-            verus-src
-          key: verus-${{ env.VERUS_REV }}-z3-4.16.0.0
-      - name: Build Verus
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          set -eu
-          mkdir -p verus-src && cd verus-src
-          git init -q
-          git fetch -q --depth 1 https://github.com/verus-lang/verus "$VERUS_REV"
-          git checkout -q FETCH_HEAD
-          pip download -q --no-deps z3-solver==4.16.0.0 -d /tmp/z3
-          python3 -m zipfile -e /tmp/z3/*.whl /tmp/z3/x
-          cp /tmp/z3/x/z3_solver-4.16.0.0.data/data/bin/z3 source/z3
-          chmod +x source/z3
-          cd source
-          rustup toolchain install
-          bash -c 'source ../tools/activate && vargo build --release'
-      - name: Install the Verus toolchain
-        if: steps.cache.outputs.cache-hit == 'true'
-        run: cd verus-src/source && rustup toolchain install
-      - name: Verify policy spec
-        run: |
-          VERUS_Z3_PATH="$PWD/verus-src/source/z3" \
-            verus-src/source/target-verus/release/verus verus/policy.rs
+          toolchain: "1.98.1"
+      - uses: Swatinem/rust-cache@v2
+      # The key holds the Verus commit pin, so a new pin builds afresh.
+      - uses: actions/cache@v4
+        with:
+          path: ~/verus-src/source/target-verus
+          key: verus-${{ hashFiles('xtask/src/verus.rs') }}
+      # Verus builds from source at the commit that xtask pins, with z3
+      # from the pinned PyPI wheel (SHA-256 checked).
+      - name: Verify the policy spec
+        run: cargo xtask verus

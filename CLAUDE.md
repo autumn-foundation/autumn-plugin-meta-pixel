@@ -23,6 +23,8 @@ Meta Pixel plugin for autumn-web 0.11. Style for all docs and comments: ASD-STE1
 
 ## Commands
 
+CI runs each gate through `cargo xtask <task>` (`xtask/src/repo.rs`). `cargo xtask list` shows the commands. `cargo xtask ci` runs all CI tasks in order. A new CI step is a task plus one `run: cargo xtask <task>` line. Do not put logic in the YAML.
+
 ```bash
 git config core.hooksPath .githooks   # pre-commit: fmt, clippy, test, JS test
 cargo fmt --check
@@ -30,9 +32,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 node --test tests/js/*.test.mjs
 cargo llvm-cov --all-targets --summary-only
-verus verus/policy.rs
+cargo xtask verus
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
-cargo build --example app && NODE_PATH=<dir>/node_modules node tests/e2e/browser.mjs
+cargo xtask e2e-setup && cargo xtask e2e   # Playwright in target/playwright
 ```
 
 ## Rules
