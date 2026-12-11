@@ -32,9 +32,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 node --test tests/js/*.test.mjs
 cargo llvm-cov --all-targets --summary-only
-verus verus/policy.rs
+cargo xtask verus
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
-cargo build --example app && NODE_PATH=<dir>/node_modules node tests/e2e/browser.mjs
+cargo xtask e2e-setup && cargo xtask e2e   # Playwright in target/playwright
 ```
 
 ## Rules
